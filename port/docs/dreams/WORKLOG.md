@@ -724,3 +724,27 @@
   game shader pack; it matched the user's v2.52 pack in a run that had one.
 - No game launch, GPU smoke test or renderer-behaviour claim: this entry is build provenance
   only. The Comic Sands diagnosis is unchanged and still open.
+
+### 2026-11-21 — Comic Sands effective indexed-indirect arguments
+
+- Private `work/comic-sands/indirect-probe/run-1/` captured GPU-visible draw sources in the
+  pinned scene at default 30 Hz. The two sampled sculpt draws have nonzero pencil instances,
+  but none at the jump prompt or afterward. The clamp changed no captured active command.
+  The paint count increases even though its first sampled command range stays unchanged.
+- Same-window visualization confirms 58,330 type-1 tag+depth pixels at pencil and blank
+  geometry buffers after Cross. No device loss or guard trip observed; expected watchdog
+  exit 142. Private decoder tests (4) and preflight passed. No production change.
+- Antigravity CLI review (`agy`, Gemini 3.8 Flash Low) flagged staging lifetime and count
+  provenance for manual verification. The lead implemented and ran the probe; no DeepSeek.
+
+### 2026-11-21 — Comic Sands paint-dispatch fix
+
+- The compute metadata-clear shortcut skipped the paint reset and paint record compactor on
+  an aliased address. Preserving only the reset bounded the draw counts and restored tag/depth
+  coverage but not the scene. Preserving both restored the cyan character and drawn ground.
+- The production renderer uses the two audited shader hashes, not the captured address, and
+  preserves existing readback, guard and timing settings. The pinned overlay tree was rebuilt
+  from the public base and verified. No changes were committed.
+- Production-source replay `work/comic-sands/production/run-1/` showed the opening, first jump,
+  landing, and a second jump to the right edge. Preflight and runtime suite passed (zero skips).
+  Editor painting, later levels, v2.64 and original-PS4 parity were not tested.

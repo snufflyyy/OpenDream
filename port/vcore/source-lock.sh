@@ -1,7 +1,7 @@
 # Pinned public shadPS4 base and Git tree after applying patches/shadps4-vcore.patch.
 # The tree locks both the patched source and the upstream gitlinks for the externals.
 VCORE_BASE=f3687cc400d77736b2a7ef1904a1302e17f9441b
-VCORE_TREE=778fc542e6555ab7d9b28a2ed701f56ee23066c9
+VCORE_TREE=a6922e61bea59c695f4796fdc8d5afc35f7dd58a
 
 check_vcore_overlay() {
     local source=$1

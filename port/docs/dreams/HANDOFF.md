@@ -1,4 +1,51 @@
-# Handoff — 2026-11-20
+# Handoff — 2026-11-21
+
+## Comic Sands — opening scene and movement fixed on v2.52
+
+The metadata-clear shortcut skipped two paint compute dispatches on a reused guest address.
+The shared counters and count inputs were not reset; the paint record list was not updated.
+The renderer overlay now runs both dispatches (`d41832cd` and `313af6e9`) instead of taking
+that shortcut. No guest address is hard-coded in the fix. The same shortcut remains enabled
+for unaudited shaders, and existing selector exemptions are preserved.
+
+An exact production-source build without the private GPU probes reached the pinned scene at
+30 Hz with copied saves. The visible cyan player jumped, landed, and reached the right edge on
+input; the ground and drawn frame remained visible. See
+`work/comic-sands/production/run-1/gameplay-contact.jpg` and its `runner.log` and `navigation.log`.
+Both paint shaders were preserved, Precise readbacks and GPU guards were enabled, and no guard
+trip or device loss was observed. Preflight and runtime tests passed (zero skips); the overlay
+applied to its pinned base and matched `source-lock.sh`. The maintainer's local renderer source
+has the same patch, and `port/build-dreams.sh` rebuilt the normal launcher successfully. This
+proves the opening sequence and movement on v2.52, not later levels, editor paint workflows,
+v2.64, or original-PS4 parity.
+
+## Comic Sands — earlier indirect-draw diagnosis (historical)
+
+`work/comic-sands/indirect-probe/run-1/` reached the pinned 30 Hz scene with the previous
+pencil control (58,330 type-1 tag pixels with depth) and zero visible tag/depth values after
+Cross. Two `ce3b8413` commands draw pencil geometry (2,009/2,005 and 27/31 instances for their
+two consecutive frames) but have zero instances by the jump prompt, before Cross, and after
+Cross. The `1b6745ac` command has zero instances throughout. Captured original/effective
+commands agree: neither the clamp nor the sculpt count-replacement branch explains the zero
+counts. The sampled `73434b2b` type-2 draw has 897 active nonempty commands with the same
+bytes in all six samples; its raw count increases by 897 between the adjacent samples in each
+window. No type-2 tag pixels appeared even during pencil, so this is not a positive paint control.
+
+Diagnostic sources, decoder tests and exact repro commands are in `work/comic-sands/indirect-probe/`.
+`run-2` traces the same bindings across all phases: `f01e0a7e`, `b535c6c8`, `5bd063a3` and
+`52787fbc` on the type-1 range, and `90272fc4` output bindings 1 and 2 on the paint count and
+command range. The capture records declared write-capable bindings, not proof of stores or
+correct producer inputs. `paint-counter.diff` adds a read-only comparison of the exact shared
+counters before collect, after prefix, and after replay, plus first command/count output bytes.
+`run-4` showed 3,551–3,554 of 3,588 next-frame inputs equal to the previous replay's outputs;
+all six global prefix deltas equal the actual input sums modulo 2³². `run-5` then identified
+specific skipped dispatches in the relevant interval: `d41832cd` before culling and `313af6e9`
+after the previous frame's `90272fc4`. Cached SPIR-V shows `d41832cd` zeros GDS `0xa0..0xaa`
+and clears the count input; `313af6e9` performs atomic allocation and output stores, not a
+metadata-only clear. `run-6` restored the reset alone, which brought paint coverage back but
+left the artwork missing. `run-7` preserved both shaders and restored the visible scene. The
+production replay above confirmed motion. `agy` reviewed the diagnosis; the lead implemented
+and ran the probes. No DeepSeek was used in this session.
 
 ## Fresh Git checkout build — 2026-11-20
 

@@ -55,7 +55,8 @@ table for new game versions, VERSIONS.md), `spirv_val.c`/`loop_guard_test.cpp`/`
 - **Current work priority:** improve rendering speed and visual accuracy. Preserve engine semantics,
   Precise readbacks, shader routes, and GPU guards. The user now reports Please Hug Me working
   correctly in manual testing; the earlier cloud screen is not a confirmed current blocker.
-  Automated scene coverage and original-PS4 parity remain unverified. Read `HANDOFF.md` first.
+  The Comic Sands opening now passes a headless replay; broader scene coverage and original-PS4
+  parity remain unverified. Read `HANDOFF.md` first.
 - Keep docs detailed and current for future agents (this file + `port/docs/dreams/`). New/changed
   normative docs must pass `python3 -I port/tools/doc_lint.py` and must not hard-code a host, user,
   distro or GPU model. Put machine facts in `TEST_HARDWARE.md` and historical facts in `WORKLOG.md`.
@@ -86,15 +87,13 @@ table for new game versions, VERSIONS.md), `spirv_val.c`/`loop_guard_test.cpp`/`
 
 ## Current state (keep this paragraph short and current)
 
-**Dreams boots natively** (port sources in this repository, renderer `vcore` 7d25345b).
+**Dreams boots natively** (port sources and pinned `vcore` renderer overlay in this repository).
 The loader/runtime execute guest x86-64 code; vcore supplies the shadPS4/Dreams-fork GPU path.
 Boot/menu/homespace, input, AvPlayer, offline services, shader routes and hang guards work.
 Fault-bitmap initialization and shared backing prevent the earlier progressive slowdown;
 previous menu measurements reach ~94 render FPS with gameplay still at 30 Hz (`PERF.md`).
-**Current audit changes are uncommitted:** bounded SFO parsing, content-based preparation cache,
-pre-save game validation, race-resistant cleanup and empty-save create/truncate persistence.
-CPU regressions do not prove gameplay/editor parity. Please Hug Me is user-reported working;
-automated scenario and original-PS4 comparison coverage remain unverified.
+Comic Sands' opening and movement are verified on v2.52. Please Hug Me is user-reported
+working; editor and original-PS4 parity remain unverified.
 Read `HANDOFF.md` and `AUDIT.md` for evidence, remaining thread/savedata/renderer risks, and resume
 instructions. Rendering performance/accuracy remains the priority; preserve Precise readbacks,
 routes, synchronization, guards and simulation cadence.

@@ -1,6 +1,6 @@
 ---
 bug_id: BUG-20261118T105424
-status: open
+status: fixed
 severity: high
 scope: renderer
 title: Comic Sands opens with only the sky visible
@@ -34,10 +34,32 @@ A new default-timing run reached the pinned scene and logged four fragment SRT u
 
 The default-timing run `work/comic-sands/depth-tag-probe/run-3/` measured the depth and tag images bound to the world pass at the exact mip and layer it samples. The pencil control has 56,101 type-1 pixels with nonzero depth. After Cross, both tag images and both depth images are zero in the full 1360×768 visible region. The missing render data is already absent at this boundary. The exact cause remains open: compare effective indirect commands for the matched producer draws, then distinguish missing work from rasterization, clears, or aliasing. No fix applied.
 
+### Effective draw arguments separate the two paths (2026-11-21)
+
+Default-timing replay `work/comic-sands/indirect-probe/run-1/` verified scene entry and captured two frames per window at the exact Vulkan indirect sources, after normal command transformations. The two `ce3b8413` type-1 commands at `…ea14` and `…ea3c` carry 2,009/2,005 and 27/31 instances during the pencil control, respectively. Both have zero instances at the jump prompt, before Cross, and after Cross. The third type-1 command (`1b6745ac`, `…ea00`) has zero in all samples. Clamped and source commands agree; the sculpt compacted-count replacement was not active. In the same capture windows the exact geometry images have 58,330 type-1 tagged pixels with depth at pencil and zero in all four visible tag/depth images after Cross. The matched type-1 commands cannot produce raster coverage when their instance counts are zero; this is not yet the cause of the missing scene's producer work.
+
+The selected `73434b2b` type-2 draw has 897 active nonempty commands in all six samples. The full effective ranges match byte-for-byte, and the raw count rises by 897 between the two adjacent sampled frames of each phase. The type-2 tag was empty even during the pencil control; identical command bytes do not establish valid vertex/instance data or correct clears. Trace candidate writes to the three argument ranges and independently check the type-2 producer/target lifecycle. No production fix applied.
+
+### Paint count increases inside the ordered-prefix pass (2026-11-21)
+
+The `run-2` writer census found write bindings for `90272fc4` on the paint count and command list. `run-3` captured the same dispatch before collect, after prefix, and after replay at each checkpoint. Four row counters enter each sampled frame with the previous frame's final values, increase by exactly 897 in prefix, and replay publishes those totals to the four draw-count words. The first two command records remain unchanged. The global prefix delta is also unexpectedly large; the input list is both read and overwritten by replay. This raises a potentially independent stale-paint-list defect; the trace does not establish an intended reset, explain the original sculpt loss, or prove a visual fix. Look for the first incorrect reset or input write rather than adding an unconditional GDS reset.
+
+`run-4` captured all 3,588 input words from binding 0 (`0x10e6458000`). In all six samples, the global counter delta equals their sum modulo 2³². In each phase, 3,551–3,554 words of the next sampled input match the immediately previous replay output. The other words do change: this is substantial feedback, not proof of no writes. No overlapping GDS fills/imports were recorded on the instrumented packet paths. These results explain the large delta without requiring arithmetic corruption in the prefix pass. The next test is a bounded writer census that includes compute dispatches skipped by the metadata-clear heuristic; it does not change that heuristic.
+
+### Running the missed reset restores paint coverage, not the scene (2026-11-21)
+
+`run-5` found the metadata-clear heuristic skipping `d41832cd` and `313af6e9` around the paint producer. Disassembled cached SPIR-V shows that `d41832cd` zeros GDS dwords `0xa0..0xaa` and the draw-count input (and writes dispatch dimensions), and `313af6e9` performs an atomic allocation and stores record indices. Those effects cannot be simulated by marking an image as cleared. In candidate `run-6`, the binding-0 match activated for `d41832cd` only. All six incoming GDS snapshots became zero, and paint produced roughly 34–37 commands instead of submitting stale commands. The post-Cross type-2 tag/depth recovered to 534,828 pixels, but the frame shows a large flat blue region, not the expected game. Type-1 coverage stayed zero. Test both shaders using a match across all write bindings; still no production patch.
+
 ## Acceptance
 
 - [x] Current-build baseline capture shows the failure after verified Comic Sands scene entry.
-- [ ] A controlled comparison ties the failure to the proposed cause.
-- [ ] A candidate from the same save and game version renders the expected player and scene; the test also observes movement.
-- [ ] Precise readbacks, matched shaders, timing and GPU guards remain enabled; no guard trips, malformed draws, or device loss are accepted.
-- [ ] Focused regression tests and the repository preflight pass.
+- [x] A controlled comparison ties the failure to the proposed cause.
+- [x] A candidate from the same save and game version renders the expected player and scene; the test also observes movement.
+- [x] Precise readbacks, matched shaders, timing and GPU guards remain enabled; no guard trips, malformed draws, or device loss observed in the final run.
+- [x] Focused diagnostic decoder tests, the Dreams runtime suite (zero skips), and repository preflight pass.
+
+## Resolution (2026-11-21)
+
+`Rasterizer::IsComputeMetaClear` treated a texture metadata address as proof that the whole compute dispatch could be dropped. The audited reset and compaction shaders perform required buffer and GDS writes; the fix preserves them for Dreams by shader identity, not game address. The same failure class was already guarded for the selector reset and compactor; those two exemptions are unchanged. The fix does not change dispatch contents, readback modes, shader routing, GPU guards, or timing.
+
+Diagnostic `run-7` exercised both exemptions and restored the player at the prompt. A separate production-source replay without instrumentation (`work/comic-sands/production/run-1/`) used the same private save and version: the character is on the drawn ground at 65.5 s, jumps at 67.3–67.9 s, lands by 68.9 s, jumps right at 71.9 s and reaches the right edge by 72.9 s. Evidence: `gameplay-contact.jpg`, `navigation.log`, and `runner.log`. This is an opening-sequence pass, not a full-game, editor, alternate-version, or original-hardware pass.

@@ -30155,7 +30155,7 @@ index daec351dcdb338ef89bfddc76315733816f84333..318732b13f1dcf4b93e4f69df6ae0205
      // Present to swapchain.
      {
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
-index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc0190697c 100644
+index 8eea895bf722d8b27df224fcccbec97c07833b6f..39d761ebc39e8a7a12104dfb09b887748775fcfa 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 +++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 @@ -1,10 +1,48 @@
@@ -57661,29 +57661,37 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
  bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
      if (!pipeline->IsCompute()) {
          return false;
-@@ -634,6 +27337,21 @@ bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
+@@ -633,6 +27336,29 @@ bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
+     // will need its full emulation anyways.
      const auto& info = pipeline->GetStage(Shader::SwStage::Compute);
  
-     // Assume if a shader reads metadata, it is a copy shader.
-+    // Dreams' selector compactor atomically allocates output slots and writes record IDs.
-+    // Its reset shader also initializes GDS counters and dispatch dimensions, which a
-+    // metadata-only clear cannot reproduce.
-+    // Reused guest addresses can still be registered as metadata; they do not make this
-+    // dispatch a clear. Keep this targeted exclusion while validating the live output.
-+    if (Common::ElfInfo::Instance().GameSerial() == ::Common::DreamsTitleId{} &&
-+        (info.pgm_hash == 0x1e7dbccf || info.pgm_hash == 0x723fd19c)) {
-+        static std::array<bool, 2> logged{};
-+        const size_t index = info.pgm_hash == 0x1e7dbccf ? 0 : 1;
-+        if (!logged[index]) {
-+            logged[index] = true;
-+            LOG_WARNING(Render_Vulkan, "Dreams selector shader {:#x} preserved: metadata-clear shortcut rejected", info.pgm_hash);
++    // A reused guest address can still be registered as texture metadata. These known Dreams
++    // shaders have side effects that ClearMeta cannot reproduce, even at an aliased address.
++    static constexpr std::array<u64, 4> real_dispatches{
++        0x1e7dbccf, // Selector compactor: atomic allocation and record IDs.
++        0x723fd19c, // Selector reset: counters, GDS, and dispatch dimensions.
++        0xd41832cd, // Paint reset: clear the count list and GDS, and write dispatch dimensions.
++        0x313af6e9, // Paint record list: atomic allocation and record stores.
++    };
++    if (Common::ElfInfo::Instance().GameSerial() == ::Common::DreamsTitleId{}) {
++        const auto it = std::ranges::find(real_dispatches, info.pgm_hash);
++        if (it != real_dispatches.end()) {
++            static std::array<bool, real_dispatches.size()> logged{};
++            auto& seen = logged[it - real_dispatches.begin()];
++            if (!seen) {
++                seen = true;
++                LOG_WARNING(Render_Vulkan,
++                            "Dreams shader {:#x} preserved: metadata-clear shortcut rejected",
++                            info.pgm_hash);
++            }
++            return false;
 +        }
-+        return false;
 +    }
++
+     // Assume if a shader reads metadata, it is a copy shader.
      for (const auto& desc : info.buffers) {
          const VAddr address = desc.GetSharp(info).base_address;
-         if (!desc.IsSpecial() && !desc.is_written && texture_cache.IsMeta(address)) {
-@@ -650,6 +27368,7 @@ bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
+@@ -650,6 +27376,7 @@ bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
          for (const auto& desc : info.buffers) {
              const VAddr address = desc.GetSharp(info).base_address;
              if (!desc.IsSpecial() && desc.is_written && texture_cache.ClearMeta(address)) {
@@ -57691,7 +57699,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
                  // Assume all slices were updates
                  LOG_TRACE(Render_Vulkan, "Metadata update skipped");
                  return true;
-@@ -712,6 +27431,9 @@ bool Rasterizer::IsComputeImageCopy(const Pipeline* pipeline) {
+@@ -712,6 +27439,9 @@ bool Rasterizer::IsComputeImageCopy(const Pipeline* pipeline) {
      // Perform image copy
      VideoCore::Image& src_image = desc0.is_written ? image1 : image0;
      VideoCore::Image& dst_image = desc0.is_written ? image0 : image1;
@@ -57701,7 +57709,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      runtime.CopyColorAndDepth(&src_image, &dst_image);
      return true;
  }
-@@ -763,6 +27485,7 @@ bool Rasterizer::IsComputeImageClear(const Pipeline* pipeline) {
+@@ -763,6 +27493,7 @@ bool Rasterizer::IsComputeImageClear(const Pipeline* pipeline) {
      }
  
      // Perform image clear
@@ -57709,7 +57717,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      const float* values = reinterpret_cast<float*>(buf0.base_address);
      const vk::ClearValue clear = {
          .color = {.float32 = std::array<float, 4>{values[0], values[1], values[2], values[3]}},
-@@ -775,18 +27498,188 @@ bool Rasterizer::IsComputeImageClear(const Pipeline* pipeline) {
+@@ -775,18 +27506,188 @@ bool Rasterizer::IsComputeImageClear(const Pipeline* pipeline) {
              },
          .extent = image1.info.resources,
      };
@@ -57899,7 +57907,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
              if (desc.buffer_type == Shader::BufferType::GdsBuffer) {
                  const auto* gds_buf = buffer_cache.GetGdsBuffer();
                  buffer_infos.emplace_back(gds_buf->Handle(), 0, gds_buf->SizeBytes());
-@@ -807,12 +27700,12 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, Shader::Backend::Binding
+@@ -807,12 +27708,12 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, Shader::Backend::Binding
                  } else {
                      auto& vk_buffer = buffer_cache.GetStreamBuffer();
                      std::array<float, AmdGpu::NUM_CLIP_PLANES * 4> planes{};
@@ -57918,7 +57926,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
                      }
                      const u32 ubo_size = static_cast<u32>(sizeof(planes));
                      const u64 offset = vk_buffer.Copy(planes.data(), ubo_size, alignment);
-@@ -835,40 +27728,289 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, Shader::Backend::Binding
+@@ -835,40 +27736,289 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, Shader::Backend::Binding
              } else {
                  UNREACHABLE_MSG("Unexpected buffer type {}", u32(desc.buffer_type));
              }
@@ -58235,7 +58243,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
          }
  
          auto& set_write = set_writes[set_write_index++];
-@@ -880,21 +28022,142 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, Shader::Backend::Binding
+@@ -880,21 +28030,142 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, Shader::Backend::Binding
          set_write.pBufferInfo = &buffer_infos.back();
          ++binding.buffer;
      }
@@ -58379,7 +58387,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
              continue;
          }
  
-@@ -905,11 +28168,40 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
+@@ -905,11 +28176,40 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
                          "data_format={}, num_format={}",
                          tsharp.Address(), tsharp.pitch, tsharp.width, static_cast<u32>(data_fmt),
                          static_cast<u32>(num_fmt));
@@ -58421,7 +58429,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
          const Shader::MipStorageFallbackMode mip_fallback_mode = image_desc.mip_fallback_mode;
          const u32 num_bindings = image_desc.NumBindings(stage);
  
-@@ -925,27 +28217,224 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
+@@ -925,27 +28225,224 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
                  desc.view_info.range.base.level += i;
                  desc.view_info.range.extent.levels = 1;
              }
@@ -58657,7 +58665,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      }
  
      // Second pass to re-bind images that were updated after binding
-@@ -979,38 +28468,268 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
+@@ -979,38 +28476,268 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
  
              // The image is either bound as storage in a separate descriptor or bound as render
              // target in feedback loop. Depth images are excluded because they can't be bound as
@@ -58941,7 +58949,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
          }
      }
  
-@@ -1033,6 +28752,19 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
+@@ -1033,6 +28760,19 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
          binding.unified += array_size;
      }
  
@@ -58961,7 +58969,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      for (const auto& sampler : stage.samplers) {
          auto ssharp = sampler.GetSharp(stage);
          if (!ssharp.Valid() || (ssharp.border_color_type.Value() == AmdGpu::BorderColor::Custom &&
-@@ -1047,8 +28779,28 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
+@@ -1047,8 +28787,28 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
                          liverpool->regs.ta_bc_base.Address());
              ssharp = AmdGpu::Sampler{};
          }
@@ -58990,7 +58998,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
          image_infos.emplace_back(vk_sampler, VK_NULL_HANDLE, vk::ImageLayout::eGeneral);
          auto& set_write = set_writes[set_write_index++];
          set_write.dstSet = VK_NULL_HANDLE;
-@@ -1057,14 +28809,1187 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
+@@ -1057,14 +28817,1187 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
          set_write.descriptorCount = 1;
          set_write.descriptorType = vk::DescriptorType::eSampler;
          set_write.pImageInfo = &image_infos.back();
@@ -60179,7 +60187,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      state.width = instance.GetMaxFramebufferWidth();
      state.height = instance.GetMaxFramebufferHeight();
      state.num_layers = std::numeric_limits<u16>::max();
-@@ -1082,6 +30007,22 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
+@@ -1082,6 +30015,22 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
              image_id = bound_images.emplace_back(texture_cache.FindImage(desc));
              image = &texture_cache.GetImage(image_id);
          }
@@ -60202,7 +60210,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
          texture_cache.UpdateImage(image_id);
          runtime.SetBackingSamples(image, key.color_samples[cb]);
          const auto& image_view = texture_cache.FindRenderTarget(image_id, desc);
-@@ -1090,6 +30031,8 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
+@@ -1090,6 +30039,8 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
  
          const auto& col_buf = regs.color_buffers[cb];
          const bool is_clear = texture_cache.IsMetaCleared(col_buf.CmaskAddress(), slice);
@@ -60211,7 +60219,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
          texture_cache.TouchMeta(col_buf.CmaskAddress(), slice, false);
  
          if (image->binding.is_bound) {
-@@ -1137,6 +30080,9 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
+@@ -1137,6 +30088,9 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
          const auto htile_address = regs.depth_htile_data_base.GetAddress();
          const auto& image_view = texture_cache.FindDepthTarget(image_id, desc);
          auto& image = texture_cache.GetImage(image_id);
@@ -60221,7 +60229,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
  
          const auto slice = image_view.info.range.base.layer;
          const bool is_depth_clear =
-@@ -1144,6 +30090,9 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
+@@ -1144,6 +30098,9 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
               regs.depth_control.depth_write_enable) ||
              texture_cache.IsMetaCleared(htile_address, slice);
          const bool is_stencil_clear = regs.depth_render_control.stencil_clear_enable;
@@ -60231,7 +60239,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
          texture_cache.TouchMeta(htile_address, slice, false);
          ASSERT(desc.view_info.range.extent.levels == 1 && !image.binding.needs_rebind);
  
-@@ -1151,6 +30100,19 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
+@@ -1151,6 +30108,19 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
          // Stencil writes can be enabled while depth writes are off.
          const bool stencil_write =
              has_stencil && regs.depth_control.stencil_enable && !desc.view_info.is_storage;
@@ -60251,7 +60259,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
          const auto new_layout = desc.view_info.is_storage
                                      ? has_stencil ? vk::ImageLayout::eDepthStencilAttachmentOptimal
                                                    : vk::ImageLayout::eDepthAttachmentOptimal
-@@ -1202,6 +30164,51 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
+@@ -1202,6 +30172,51 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
          }
      }
  
@@ -60303,7 +60311,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      return state;
  }
  
-@@ -1211,7 +30218,9 @@ void Rasterizer::Resolve() {
+@@ -1211,7 +30226,9 @@ void Rasterizer::Resolve() {
      VideoCore::TextureCache::ImageDesc mrt0_desc{liverpool->regs.color_buffers[0], mrt0_hint};
      VideoCore::TextureCache::ImageDesc mrt1_desc{liverpool->regs.color_buffers[1], mrt1_hint};
      auto& mrt0_image = texture_cache.GetImage(texture_cache.FindImage(mrt0_desc, true));
@@ -60314,7 +60322,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
  
      ScopeMarkerBegin(fmt::format("Resolve:MRT0={:#x}:MRT1={:#x}",
                                   liverpool->regs.color_buffers[0].Address(),
-@@ -1252,58 +30261,227 @@ void Rasterizer::DepthStencilCopy(bool is_depth, bool is_stencil) {
+@@ -1252,58 +30269,227 @@ void Rasterizer::DepthStencilCopy(bool is_depth, bool is_stencil) {
  }
  
  void Rasterizer::FillBuffer(VAddr address, u32 num_bytes, u32 value, bool is_gds) {
@@ -60580,7 +60588,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
  }
  
  u32 Rasterizer::ReadDataFromGds(u32 gds_offset) {
-@@ -1313,25 +30491,150 @@ u32 Rasterizer::ReadDataFromGds(u32 gds_offset) {
+@@ -1313,25 +30499,150 @@ u32 Rasterizer::ReadDataFromGds(u32 gds_offset) {
      return value;
  }
  
@@ -60732,7 +60740,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
  bool Rasterizer::IsMapped(VAddr addr, u64 size) {
      if (size == 0) {
          // There is no memory, so not mapped.
-@@ -1393,10 +30696,19 @@ void Rasterizer::UpdateViewportScissorState() const {
+@@ -1393,10 +30704,19 @@ void Rasterizer::UpdateViewportScissorState() const {
      }
  
      const auto& vp_ctl = regs.viewport_control;
@@ -60753,7 +60761,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
              continue;
          }
  
-@@ -1460,6 +30772,19 @@ void Rasterizer::UpdateViewportScissorState() const {
+@@ -1460,6 +30780,19 @@ void Rasterizer::UpdateViewportScissorState() const {
              .offset = {vp_scsr.top_left_x, vp_scsr.top_left_y},
              .extent = {vp_scsr.GetWidth(), vp_scsr.GetHeight()},
          });
@@ -60773,7 +60781,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      }
  
      if (viewports.empty()) {
-@@ -1488,6 +30813,12 @@ void Rasterizer::UpdateViewportScissorState() const {
+@@ -1488,6 +30821,12 @@ void Rasterizer::UpdateViewportScissorState() const {
  void Rasterizer::UpdateDepthStencilState() const {
      const auto& regs = liverpool->regs;
      auto& dynamic_state = scheduler.GetDynamicState();
@@ -60786,7 +60794,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
  
      const auto depth_test_enabled =
          regs.depth_control.depth_enable && regs.depth_buffer.DepthValid();
-@@ -1495,10 +30826,14 @@ void Rasterizer::UpdateDepthStencilState() const {
+@@ -1495,10 +30834,14 @@ void Rasterizer::UpdateDepthStencilState() const {
      if (depth_test_enabled) {
          dynamic_state.SetDepthWriteEnabled(regs.depth_control.depth_write_enable &&
                                             !regs.depth_render_control.depth_clear_enable);
@@ -60803,7 +60811,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      dynamic_state.SetDepthBoundsTestEnabled(depth_bounds_test_enabled);
      if (depth_bounds_test_enabled) {
          dynamic_state.SetDepthBounds(regs.depth_bounds_min, regs.depth_bounds_max);
-@@ -1514,8 +30849,16 @@ void Rasterizer::UpdateDepthStencilState() const {
+@@ -1514,8 +30857,16 @@ void Rasterizer::UpdateDepthStencilState() const {
              (front ? regs.poly_offset.front_scale : regs.poly_offset.back_scale) / 16.f);
      }
  
@@ -60821,7 +60829,7 @@ index 8eea895bf722d8b27df224fcccbec97c07833b6f..4efbb18c4ae1918c678b3f605d0ac4cc
      dynamic_state.SetStencilTestEnabled(stencil_test_enabled);
      if (stencil_test_enabled) {
          const StencilOps front_ops{
-@@ -1676,3 +31019,4 @@ u32 Rasterizer::GetGpuCommandProcessorThreadId() {
+@@ -1676,3 +31027,4 @@ u32 Rasterizer::GetGpuCommandProcessorThreadId() {
  #endif
  
  } // namespace Vulkan

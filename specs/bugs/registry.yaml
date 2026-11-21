@@ -5,4 +5,6 @@ bugs:
     priority: high
     scope: renderer
     summary: Comic Sands opens with only the sky visible
+    status: fixed
+    verification: Comic Sands v2.52 opening, jump, landing and rightward movement at default timing
     path: BUG-20261118T105424-comic-sands-render.md

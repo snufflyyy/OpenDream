@@ -61,10 +61,11 @@ The responsible change, save setup and timing mode are not established by that r
 Automated scene entry/checkpoints and original-PS4 physics/progression comparisons remain unverified.
 See `SCENE_TESTS.md`; retain the earlier diagnostics as historical evidence.
 
-**Comic Sands** (Mm 2D platformer): the sky-only defect is reproduced on v2.52 at default
-PS4 timing. The pinned scene loads, shows its title and pencil, and reaches the jump prompt,
-but the character and ground do not render. The rendering cause is unresolved; no fix is applied.
-See `HANDOFF.md` for the reproducible headless route and captures.
+**Comic Sands** (Mm 2D platformer): the sky-only opening is fixed on v2.52 at default PS4 timing.
+The renderer no longer skips the paint reset or paint-record compaction shaders as metadata
+clears. A headless replay reached the pinned opening and showed the character, ground, jump,
+landing, and rightward movement. Later levels, editor paint workflows, v2.64, and original-PS4
+parity remain unverified. See `HANDOFF.md` for the reproduction and captures.
 
 ## Current blocker
 

@@ -1,23 +1,25 @@
-active_flow: fix_bug
-active_issue: "Comic Sands shows only the sky instead of the opening scene"
-phase: active_diagnosis
-bug_cycle:
-  current_step: 2
+phase: sustain
+last_completed_issue: "Comic Sands sky-only opening — verified fixed on v2.52"
+comic_sands_evidence:
   comic_sands_reproduction: work/comic-sands/trace-3/scene.jpg
   comic_sands_gameplay_input: work/comic-sands/gameplay-2/gameplay.jpg
-  comic_sands_fix_status: no_production_change
+  comic_sands_fix_status: "production overlay passed pinned opening, jump, landing and right movement at 30 Hz"
+  comic_sands_gameplay_evidence: work/comic-sands/production/run-1/gameplay-contact.jpg
   comic_sands_verified: scalar root is resident and nonzero; terminal PC not reached; one sculpt draw has zero instances
   comic_sands_declared_asset_reads: 21 of 21 complete at default and 60 Hz timing; interpretation unverified
   comic_sands_viewport: normal clip and full viewport on the targeted draw; existing fallback did not engage
   comic_sands_world_visibility: bits-1 shows flags disappear after Cross; source record or predicate still unverified
-  comic_sands_next_probe: compare effective indirect draw commands at pencil and post-Cross for the mapped geometry writers
+  comic_sands_root_cause: the metadata-clear shortcut skipped the paint reset and record compactor
   comic_sands_last_workflow: 45a1b1b5-2740-4065-928b-9f8263a0ec4a
   comic_sands_srt_probe: completed, 12 CPU uploads replay to full-frame first-gate acceptance
   comic_sands_depth_tag_worker: df8f265d-d3ca-446a-ad61-bcefe94e3f30 (completed CPU decoder, no GPU run)
   comic_sands_depth_tag_probe: completed; run-3 pencil had 56,101 type-1 pixels with depth, all four visible images zero post-Cross
   comic_sands_depth_tag_probe_lease: ended, GPU lock released
-  comic_sands_active_indirect_plan: 7969dc40-21b1-478d-9b1a-e9feb6d477a0 (read-only CPU)
-  comic_sands_runtime_blocker: DeepSeek returned insufficient credits in the prior session; current probe uses the explicitly authorized Terra route
+  comic_sands_indirect_probe: "run-1 complete: two sculpt draws become empty by jump prompt; unchanged type-2 range, 897 nonempty commands"
+  comic_sands_indirect_evidence: work/comic-sands/indirect-probe/run-1/indirect-summary.jsonl
+  comic_sands_paint_feedback: "run-4: 3551–3554 of 3588 next-frame input words equal previous replay output; global delta equals sampled input sum modulo 2^32 in all six captures; no matching GDS fill/import seen"
+  comic_sands_paint_evidence: work/comic-sands/indirect-probe/run-4/paint-counter-summary.jsonl
+  comic_sands_session_routing: lead owns implementation and runtime; agy is advisory; no DeepSeek
   comic_sands_evidence: work/comic-sands/handoff/
   comic_sands_bounds_replay: work/comic-sands/parent-srt-analysis/README.md
 deferred_issues:
@@ -70,5 +72,4 @@ verification:
   hostile_input_environment_controls: passed
   evidence: work/ai-pad-worker/integrated-suite.log
 handoff:
-  next_skill: diagnose-root
-  next_action: "Review the indirect snapshot plan and then capture the actual matched draw commands (not direct-draw metadata). Prior depth/tag snapshots place the loss upstream of 6948d1, but do not distinguish zero work from raster/clear/alias issues. No production fix."
+  next_action: "Later Comic Sands levels, editor painting and v2.64 remain unverified; do not infer original-hardware parity."
